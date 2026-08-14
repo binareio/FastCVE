@@ -17,7 +17,7 @@ services:
             - ./backup:/backup
 
         ports:
-            - "6630:5432"
+          - "127.0.0.1:6630:5432"
 
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
@@ -40,7 +40,7 @@ services:
 
         build:
             context: $PWD
-            dockerfile: $PWD/Dockerfile
+            dockerfile: $PWD/Dockerfile.patched
 
             args:
                 APP_VERSION: ${FASTCVE_DOCKER_TAG:-notset}
@@ -59,7 +59,7 @@ services:
         command: ["/bin/sh", "-c", "python -m web.prestart && exec uvicorn web.app:app $$FCDB_WEB_PARAMS"]
 
         ports:
-            - "8000:8000"
+          - "127.0.0.1:8000:8000"
 
         networks:
             - backend
