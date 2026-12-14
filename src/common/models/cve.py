@@ -23,7 +23,7 @@ class Type(Enum):
 
 class LangString(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     lang: str
     value: constr(max_length=4096)
@@ -31,7 +31,7 @@ class LangString(BaseModel):
 
 class Reference(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     url: str
     source: Optional[str] = None
@@ -40,7 +40,7 @@ class Reference(BaseModel):
 
 class VendorComment(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     organization: str
     comment: str
@@ -49,7 +49,7 @@ class VendorComment(BaseModel):
 
 class Weakness(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     source: str
     type: str
@@ -67,7 +67,7 @@ class CpeMatch(BaseModel):
     """
 
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     vulnerable: bool
     criteria: str
@@ -80,7 +80,7 @@ class CpeMatch(BaseModel):
 
 class CvssV2(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     source: str
     type: Type
@@ -101,7 +101,7 @@ class CvssV2(BaseModel):
 
 class CvssV30(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     source: str
     type: Type
@@ -116,7 +116,7 @@ class CvssV30(BaseModel):
 
 class CvssV31(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     source: str
     type: Type
@@ -130,7 +130,7 @@ class CvssV31(BaseModel):
 
 class CvssV40(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     source: str
     type: Type
@@ -139,7 +139,7 @@ class CvssV40(BaseModel):
 
 class Epss(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     score: Optional[confloat(ge=0.0, le=1.0)] = Field(
         None, description='Epss score.'
@@ -155,7 +155,7 @@ class Node(BaseModel):
     """
 
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     operator: Operator
     negate: Optional[bool] = None
@@ -168,7 +168,7 @@ class Metrics(BaseModel):
     """
 
     class Config:
-       extra = Extra.forbid
+       extra = Extra.ignore
 
     cvssMetricV40: Optional[List[CvssV40]] = Field(None, description='CVSS V4.0 score.')
     cvssMetricV31: Optional[List[CvssV31]] = Field(None, description='CVSS V3.1 score.')
@@ -179,7 +179,7 @@ class Metrics(BaseModel):
 
 class Config(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     operator: Optional[Operator] = None
     negate: Optional[bool] = None
@@ -213,14 +213,14 @@ class CveItem(BaseModel):
 
 class DefCveItem(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     cve: CveItem
 
 
 class CveModel(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     resultsPerPage: int
     startIndex: int

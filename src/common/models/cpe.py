@@ -18,7 +18,7 @@ class DefTitle(BaseModel):
     """
 
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     title: str
     lang: str
@@ -39,7 +39,7 @@ class DefReference(BaseModel):
     """
 
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     ref: constr(
         regex=r'^([A-Za-z][A-Za-z0-9+.-]+):(\/\/([^@]+@)?([A-Za-z0-9.\-_~]+)(:\d+)?)?((?:[A-Za-z0-9-._~]|%[A-Fa-f0-9]|[!$&\'\[\]()*+,;=:@])+(?:\/(?:[A-Za-z0-9-._~]|%[A-Fa-f0-9]|[!$&\'\[\]()*+,;=:@])*)*|(?:\/(?:[A-Za-z0-9-._~]|%[A-Fa-f0-9]|[!$&\'()*+,;=:@])+)*)?(\?(?:[A-Za-z0-9-._~]|%[A-Fa-f0-9]|[!$&\'\[\]()*+,;=:@]|[/?])*)?(\#(?:[A-Za-z0-9-._~]|%[A-Fa-f0-9]|[!$&\'\[\]()*+,;=:@]|[/?])*)?$'
@@ -59,7 +59,7 @@ class Deprecate(BaseModel):
 
 class CpeItem(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     deprecated: bool
     cpeName: str
@@ -74,14 +74,14 @@ class CpeItem(BaseModel):
 
 class DefCpe(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     cpe: CpeItem
 
 
 class CpeModel(BaseModel):
     class Config:
-        extra = Extra.forbid
+        extra = Extra.ignore
 
     resultsPerPage: int
     startIndex: int

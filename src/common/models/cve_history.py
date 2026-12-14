@@ -1,11 +1,11 @@
 from datetime import datetime
 from typing import List, Optional, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Extra
 
 
 class CveChangeDetail(BaseModel):
     class Config:
-        extra = 'allow'  # details are not fully stable
+        extra = Extra.allow  # details are not fully stable
 
     type: Optional[str] = None
     oldValue: Optional[Any] = None
@@ -15,7 +15,7 @@ class CveChangeDetail(BaseModel):
 
 class CveHistoryItem(BaseModel):
     class Config:
-        extra = 'ignore'
+        extra = Extra.ignore
 
     cveId: str
     cveChangeId: str
