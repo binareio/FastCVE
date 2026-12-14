@@ -102,4 +102,15 @@ export FCDB_STORAGE_INPUT="${ENV_FCDB_STORAGE_INPUT:-${FCDB_HOME}/input}"
 export FCDB_LOG_CONSOLE_DEBUG_LVL=${FCDB_LOG_CONSOLE_DEBUG_LVL:-WARNING}
 export FCDB_LOG_FILE_DEBUG_LVL=${FCDB_LOG_FILE_DEBUG_LVL:-WARNING}
 
+#--------------------------------------------------------------------------------------------------
+#       Load command resource tuning (defaults match common/load_tuning.py DEFAULTS)
+#--------------------------------------------------------------------------------------------------
+export FCDB_LOAD_MAX_WORKERS=${FCDB_LOAD_MAX_WORKERS:-10}
+export FCDB_LOAD_BATCH_SIZE=${FCDB_LOAD_BATCH_SIZE:-256}
+export FCDB_LOAD_BATCH_SIZE_EPSS=${FCDB_LOAD_BATCH_SIZE_EPSS:-5000}
+export FCDB_FETCH_CONNECT_TIMEOUT=${FCDB_FETCH_CONNECT_TIMEOUT:-10}
+export FCDB_FETCH_READ_TIMEOUT=${FCDB_FETCH_READ_TIMEOUT:-60}
+export FCDB_FETCH_RETRY_TOTAL=${FCDB_FETCH_RETRY_TOTAL:-10}
+export FCDB_FETCH_RETRY_BACKOFF=${FCDB_FETCH_RETRY_BACKOFF:-0.5}
+
 env
