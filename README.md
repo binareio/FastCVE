@@ -128,6 +128,29 @@ volumes:
 
 For Docker Compose deployments, ensure `setenv_${INP_ENV_NAME}.ini` points to `FCDB_HOST=fastcve-db` and `FCDB_PORT=5432` (this is already true for `dev` and `prod` in this repo).
 
+### Load command resource tuning
+
+The `load` command's resource use can be tuned for constrained hosts or rate-limited networks. Each value is set in `config.ini` (which references an environment variable) and defaults to the value shown below when unset.
+
+| config key | `config.ini` section | env var | default | meaning |
+|---|---|---|---|---|
+| `max_workers` | `[load]` | `FCDB_LOAD_MAX_WORKERS` | `10` | threads used for DB inserts (concurrency and CPU) |
+| `batch_size` | `[load]` | `FCDB_LOAD_BATCH_SIZE` | `256` | rows per DB write/delete batch (memory) |
+| `batch_size_epss` | `[load]` | `FCDB_LOAD_BATCH_SIZE_EPSS` | `5000` | rows per EPSS DB write batch (memory) |
+| `request.connect.timeout` | `[fetch]` | `FCDB_FETCH_CONNECT_TIMEOUT` | `10` | seconds to wait for an HTTP connection (network patience) |
+| `request.read.timeout` | `[fetch]` | `FCDB_FETCH_READ_TIMEOUT` | `60` | seconds to wait for an HTTP response read (network patience) |
+| `request.retry.total` | `[fetch]` | `FCDB_FETCH_RETRY_TOTAL` | `10` | HTTP retry attempts; `0` disables retries (network patience) |
+| `request.retry.backoff` | `[fetch]` | `FCDB_FETCH_RETRY_BACKOFF` | `0.5` | retry backoff factor in seconds (network patience) |
+
+These settings apply only to the `load` command. The web application shares `config.ini` but does not read them.
+
+Values are validated when `load` starts, before any fetching. An empty value falls back to the default. A non-numeric, non-integral (for the integer settings), or out-of-range value (for example `max_workers=0` or `batch_size=-1`) makes `load` exit with an error that names the key and the bad value.
+
+Override an environment variable for a single run, for example:
+```bash
+docker run -e FCDB_LOAD_MAX_WORKERS=2 ...
+```
+
 How To
 ------
 
