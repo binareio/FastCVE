@@ -1,5 +1,15 @@
 import pytest
 import os
+import sys
+
+# Put the repo's ``src/`` directory on ``sys.path`` so unit tests can
+# ``import common.load_tuning`` (and other ``src`` packages) when pytest runs
+# from the repo root.
+_SRC_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"
+)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 from tests.runners.cli_runner import CLIRunner
 
