@@ -40,7 +40,7 @@ services:
 
         build:
             context: $PWD
-            dockerfile: $PWD/Dockerfile.patched
+            dockerfile: $PWD/Dockerfile
 
             args:
                 APP_VERSION: ${FASTCVE_DOCKER_TAG:-notset}
