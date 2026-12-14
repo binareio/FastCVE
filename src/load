@@ -34,23 +34,25 @@ import concurrent.futures
 import logging
 import json
 from common.util import init_db_schema
+from common.load_tuning import resolve_load_tuning, LoadTuning, LoadTuningError, DEFAULTS
 
 
 SPLIT_BY_COLUMN = re.compile(r'(?<!\\):')
-BATCH_SIZE = 256
+TUNING = LoadTuning(**DEFAULTS)
 
 
 class ValidationError(Exception): ...
 class StatusError(Exception): ...
 
-http_retry_strategy = Retry(
-    total=10,
-    backoff_factor=0.5,
-    status_forcelist=[403, 503],
-    allowed_methods=["GET"]
-)
+def _build_retry(tuning):
+    return Retry(
+        total=tuning.retry_total,
+        backoff_factor=tuning.retry_backoff,
+        status_forcelist=[403, 503],
+        allowed_methods=["GET"]
+    )
 
-DEFAULT_FETCH_REQUEST_TIMEOUT = (10, 60)
+
 DEFAULT_FETCH_WORKER_TIMEOUT = 300
 NVD_RESUMABLE_DATA = {'cve', 'cpe', 'cvehist'}
 
@@ -199,10 +201,10 @@ def save_vuln_cpes_data(appctx, db_records):
     with appctx.db as session:
 
         delete_ids = list(set([item['vuln_id'] for item in db_records]))
-        for batch in [delete_ids[i:i + BATCH_SIZE] for i in range(0, len(delete_ids), BATCH_SIZE)]:
+        for batch in [delete_ids[i:i + TUNING.batch_size] for i in range(0, len(delete_ids), TUNING.batch_size)]:
             session.execute(delete(VulnCpes).where(VulnCpes.vuln_id.in_(batch)))
 
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             session.bulk_insert_mappings(VulnCpes, batch, render_nulls=True)
 
 
@@ -240,7 +242,7 @@ def save_cve_data(appctx, data) -> dict:
             db_records.append(cve_record)
 
     with appctx.db as session:
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             insert_cmd = insert(Vuln).values(batch)
             insert_cmd = insert_cmd.on_conflict_do_update(
                 index_elements=['vuln_id'],
@@ -285,7 +287,7 @@ def save_cve_history_data(appctx, data) -> dict:
         return {'index': data.get('startIndex', 0), 'total': data.get('totalResults', 0), 'processed': 0}
 
     with appctx.db as session:
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             insertCmd = insert(VulnHistory).values(batch)
 
             insertCmd = insertCmd.on_conflict_do_update(
@@ -328,7 +330,7 @@ def save_cpe_data(appctx, data) -> dict:
             db_records.append(cpe_record)
 
     with appctx.db as session:
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             insert_cmd = insert(Cpe).values(batch)
             insert_cmd = insert_cmd.on_conflict_do_update(
                 index_elements=['name'],
@@ -388,8 +390,8 @@ def fetch_data_feed(appctx, data_name, args):
     content = None
     try:
 
-        rest_session.mount(data_url, HTTPAdapter(max_retries=http_retry_strategy))
-        response = rest_session.get(data_url, stream=True, timeout=DEFAULT_FETCH_REQUEST_TIMEOUT)
+        rest_session.mount(data_url, HTTPAdapter(max_retries=_build_retry(TUNING)))
+        response = rest_session.get(data_url, stream=True, timeout=TUNING.request_timeout)
         total_size = int(response.headers.get("content-length", 0))
 
         if response.status_code == 200:
@@ -416,10 +418,10 @@ def fetch_data_feed(appctx, data_name, args):
     file_contents = []
     if content:
         if data_name == 'epss':
-            epss_response = rest_session.get(data_url, stream=True, timeout=DEFAULT_FETCH_REQUEST_TIMEOUT)
+            epss_response = rest_session.get(data_url, stream=True, timeout=TUNING.request_timeout)
             epss_response.raise_for_status()
         elif data_name == 'kev':
-            response = rest_session.get(data_url, timeout=DEFAULT_FETCH_REQUEST_TIMEOUT)
+            response = rest_session.get(data_url, timeout=TUNING.request_timeout)
             response.raise_for_status()
             data_json = response.json()
         else:
@@ -551,14 +553,14 @@ def save_cwe_data(appctx, args, db_records):
         if args.drop:
             session.execute(text(f'truncate {Cwe.__tablename__}'))
         else:
-            for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+            for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
                 stmt = delete(Cwe).where(Cwe.cwe_id.in_([item['cwe_id'] for item in batch]))
                 session.execute(stmt)
 
         db_insert_progress_name = 'cwe db insert'
         bar_format = '{n_fmt}/{total} {l_bar}{bar}| ({elapsed}/{remaining})'
         db_insert_progress = tqdm(total=len(db_records), bar_format=f'{db_insert_progress_name:<20} {bar_format}', ascii=True)
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             session.bulk_insert_mappings(Cwe, batch, render_nulls=True)
             db_insert_progress.update(len(batch))
 
@@ -573,14 +575,14 @@ def save_capec_data(appctx, args, db_records):
         if args.drop:
             session.execute(text(f'truncate {Capec.__tablename__}'))
         else:
-            for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+            for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
                 stmt = delete(Capec).where(Capec.capec_id.in_([item['capec_id'] for item in batch]))
                 session.execute(stmt)
 
         db_insert_progress_name = 'capec db insert'
         bar_format = '{n_fmt}/{total} {l_bar}{bar}| ({elapsed}/{remaining})'
         db_insert_progress = tqdm(total=len(db_records), bar_format=f'{db_insert_progress_name:<20} {bar_format}', ascii=True)
-        for batch in [db_records[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             session.bulk_insert_mappings(Capec, batch, render_nulls=True)
             db_insert_progress.update(len(batch))
 
@@ -596,9 +598,8 @@ def save_epss_data(appctx, args, epss_records):
         bar_format = '{n_fmt}/{total} {l_bar}{bar}| ({elapsed}/{remaining})'
         db_insert_progress = tqdm(total=len(epss_records), bar_format=f'{db_insert_progress_name:<20} {bar_format}',ascii=True)
 
-        BATCH_SIZE_EPSS = 5000
-        for batch in [list(epss_records.keys())[i:i + BATCH_SIZE_EPSS] for i in
-                      range(0, len(epss_records), BATCH_SIZE_EPSS)]:
+        for batch in [list(epss_records.keys())[i:i + TUNING.batch_size_epss] for i in
+                      range(0, len(epss_records), TUNING.batch_size_epss)]:
 
             existing_records = session.scalars(select(Epss).where(Epss.cve_id.in_(batch))).all()
             existing_records_dict = {record.cve_id: record for record in existing_records}
@@ -655,7 +656,7 @@ def fetch_epss_data(appctx, update_db, CVE_IDS = None):
 
             updated_count = 0
             # Process in batches.
-            for batch in [epss_query[i:i + BATCH_SIZE] for i in range(0, len(epss_query), BATCH_SIZE)]:
+            for batch in [epss_query[i:i + TUNING.batch_size] for i in range(0, len(epss_query), TUNING.batch_size)]:
                 # Extract the list of cve_ids from the current batch.
                 batch_ids = [epss.cve_id for epss in batch]
                 batch_rows = {epss.cve_id: epss for epss in batch}
@@ -705,7 +706,7 @@ def save_vdk_data(appctx, args, db_records):
         db_insert_progress = tqdm(total=len(db_records), bar_format=f'{db_insert_progress_name:<20} {bar_format}',
                                   ascii=True)
 
-        for batch_id in [list(db_records.keys())[i:i + BATCH_SIZE] for i in range(0, len(db_records), BATCH_SIZE)]:
+        for batch_id in [list(db_records.keys())[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             vuln_data = session.scalars(select(Vuln).where(Vuln.vuln_id.in_(batch_id))).all()
 
             update_values = []
@@ -812,7 +813,7 @@ def fetch_data(appctx, data_name, args):
     rest_session = requests.Session()
     worker_timeout = appctx.config.get_param('fetch.worker.timeout', DEFAULT_FETCH_WORKER_TIMEOUT)
     if api_key: rest_session.headers.update(apiKey=f'{api_key}')
-    rest_session.mount(url, HTTPAdapter(max_retries=http_retry_strategy))
+    rest_session.mount(url, HTTPAdapter(max_retries=_build_retry(TUNING)))
 
     if from_date:
 
@@ -844,7 +845,7 @@ def fetch_data(appctx, data_name, args):
 
     # ------------------------------------------------------------------
     # init a thread pool of workers that would be used to process the data loaded in parallel
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=10)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=TUNING.max_workers)
     workers = set()
     worker_batches = {}
     completed_batches = {}
@@ -877,7 +878,7 @@ def fetch_data(appctx, data_name, args):
         while fetch_ind:
             rest_session.params.update(startIndex=data_index)
             try:
-                response = rest_session.get(url, timeout=DEFAULT_FETCH_REQUEST_TIMEOUT)
+                response = rest_session.get(url, timeout=TUNING.request_timeout)
                 if response.status_code == 200:
 
                     data = response.json()
@@ -1055,6 +1056,13 @@ def main():
     argcomplete.autocomplete(parser)
 
     args = parser.parse_args()
+
+    global TUNING
+    try:
+        TUNING = resolve_load_tuning(appctx.config)
+    except LoadTuningError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2)
 
     profile = None
     if args.profile:
