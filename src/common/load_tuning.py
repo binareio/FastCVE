@@ -18,6 +18,7 @@ Semantics:
 Standard library only -- no new third-party dependencies.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Tuple
 
@@ -90,15 +91,19 @@ def _coerce_int(key, raw) -> int:
 
 
 def _coerce_float(key, raw) -> float:
-    """Coerce ``raw`` to a ``float``, rejecting non-numeric values."""
+    """Coerce ``raw`` to a finite ``float``, rejecting non-numeric/NaN/Inf."""
     if isinstance(raw, bool):
         raise LoadTuningError(f"{key}=<{raw}> is not a valid number")
     if isinstance(raw, (int, float)):
-        return float(raw)
-    try:
-        return float(str(raw).strip())
-    except ValueError:
-        raise LoadTuningError(f"{key}=<{raw}> is not a valid number")
+        result = float(raw)
+    else:
+        try:
+            result = float(str(raw).strip())
+        except ValueError:
+            raise LoadTuningError(f"{key}=<{raw}> is not a valid number")
+    if not math.isfinite(result):
+        raise LoadTuningError(f"{key}=<{raw}> is not a finite number")
+    return result
 
 
 def _resolve_int(config, key, default, *, minimum) -> int:

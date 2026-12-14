@@ -39,3 +39,15 @@ def test_invalid_values_fail_loudly(key, val):
     with pytest.raises(LoadTuningError) as exc:
         resolve_load_tuning(_Cfg({key: val}))
     assert key in str(exc.value) and val in str(exc.value)
+
+
+@pytest.mark.parametrize("key", [
+    "fetch.request.connect.timeout",
+    "fetch.request.read.timeout",
+    "fetch.request.retry.backoff",
+])
+@pytest.mark.parametrize("val", ["nan", "inf", "infinity"])
+def test_non_finite_floats_are_rejected(key, val):
+    with pytest.raises(LoadTuningError) as exc:
+        resolve_load_tuning(_Cfg({key: val}))
+    assert key in str(exc.value) and val in str(exc.value)
