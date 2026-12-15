@@ -19,7 +19,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="FastCVE",
+    title="Swift-CVE",
     description="Fast, Rich and API-based search for CVE and more (CPE, CWE, CAPEC)",
     version=version,
     lifespan=lifespan,

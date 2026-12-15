@@ -1,7 +1,13 @@
 Copyright (c) 2020 to date, Binare Oy (license@binare.io) All rights reserved.
 
-FastCVE - fast, rich and API-based search for CVE and more (CPE, CWE, CAPEC)
+Swift-CVE - fast, rich and API-based search for CVE and more (CPE, CWE, CAPEC)
 ==================
+
+> **Swift-CVE** is an independently maintained hard-fork of [`binareio/FastCVE`](https://github.com/binareio/FastCVE),
+> continuing from its final upstream release (**v1.4.0**, now assumed to be unmaintained). Maintained by Binary-Raven.
+> Original work © Binare Oy, used under the BSD 3-Clause License (see `LICENSE.md`); this fork is
+> **not endorsed by or affiliated with Binare Oy**. The `fastcve` command and internal identifiers are
+> retained from upstream for compatibility.
 
 `fastcve` is a command-line tool that allows you to search for vulnerabilities in the Common Vulnerabilities and Exposures (CVE) database. The tool provides an easy way to search for vulnerabilities and retrieve relevant information about them, including their descriptions, CVSS scores, and references to related security advisories.
 

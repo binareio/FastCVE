@@ -1,0 +1,35 @@
+# Docker build context excludes.
+# The image only needs ./src and ./src/config/requirements.txt (see Dockerfile);
+# everything below is trimmed from the context so builds are faster and no stray
+# file can reach an image layer.
+
+# Version control
+.git/
+.gitattributes
+
+# Python caches / build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+*.prof
+
+# Local env / secrets (never COPYed by the Dockerfile; excluded as defense-in-depth)
+.env
+*.env
+
+# Database dumps and backups
+backup/
+
+# Not needed at runtime
+docs/
+tests/
+.github/
+
+# Editor / OS cruft
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
