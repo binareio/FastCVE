@@ -35,6 +35,7 @@ import logging
 import json
 from common.util import init_db_schema
 from common.load_tuning import resolve_load_tuning, LoadTuning, LoadTuningError, DEFAULTS
+from common.batch_dedup import dedup_last
 
 
 SPLIT_BY_COLUMN = re.compile(r'(?<!\\):')
@@ -241,6 +242,9 @@ def save_cve_data(appctx, data) -> dict:
             cve_record['description'] = [desc['value'] for desc in cve.get('descriptions', [{'lang':'en'}]) if desc['lang'] == 'en'][0]
             db_records.append(cve_record)
 
+    processed = len(db_records)
+    db_records = dedup_last(db_records, "vuln_id")
+
     with appctx.db as session:
         for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
             insert_cmd = insert(Vuln).values(batch)
@@ -258,7 +262,7 @@ def save_cve_data(appctx, data) -> dict:
 
         save_vuln_cpes_data(appctx, db_records_cpes)
 
-    return {'index': data['startIndex'], 'total': data['totalResults'], 'processed': len(db_records)}
+    return {'index': data['startIndex'], 'total': data['totalResults'], 'processed': processed}
 
 
 # ------------------------------------------------------------------------------
@@ -283,6 +287,9 @@ def save_cve_history_data(appctx, data) -> dict:
         
         db_records.append(cve_record)
 
+    processed = len(db_records)
+    db_records = dedup_last(db_records, "change_id")
+
     if not db_records:
         return {'index': data.get('startIndex', 0), 'total': data.get('totalResults', 0), 'processed': 0}
 
@@ -303,7 +310,7 @@ def save_cve_history_data(appctx, data) -> dict:
 
             session.execute(insertCmd)
 
-    return {'index': data.get('startIndex', 0), 'total': data.get('totalResults', 0), 'processed': len(db_records)}
+    return {'index': data.get('startIndex', 0), 'total': data.get('totalResults', 0), 'processed': processed}
 
 # ------------------------------------------------------------------------------
 def save_cpe_data(appctx, data) -> dict:
@@ -328,6 +335,9 @@ def save_cpe_data(appctx, data) -> dict:
             )
             cpe_record['title_en'] = [title['title'] for title in cpe.get('titles', [{'lang': 'en'}]) if title['lang'] == 'en'][0]
             db_records.append(cpe_record)
+
+    processed = len(db_records)
+    db_records = dedup_last(db_records, "name")
 
     with appctx.db as session:
         for batch in [db_records[i:i + TUNING.batch_size] for i in range(0, len(db_records), TUNING.batch_size)]:
@@ -354,7 +364,7 @@ def save_cpe_data(appctx, data) -> dict:
             )
             session.execute(insert_cmd)
 
-    return {'index': data['startIndex'], 'total': data['totalResults'], 'processed': len(db_records)}
+    return {'index': data['startIndex'], 'total': data['totalResults'], 'processed': processed}
 
 
 # ------------------------------------------------------------------------------
