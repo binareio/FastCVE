@@ -5,6 +5,19 @@ maintained hard-fork of [binareio/FastCVE](https://github.com/binareio/FastCVE) 
 upstream release v1.4.0, assumed unmaintained), maintained by Binary-Raven. Versioning
 follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-21
+
+### Fixed
+- De-duplicate batched upsert records by their conflict key before
+  `INSERT … ON CONFLICT (key) DO UPDATE` in the `load` command
+  (`cvehist`/`change_id`, `cve`/`vuln_id`, `cpe`/`name`). The NVD `/cvehistory`
+  feed can repeat a `cveChangeId` within one batch, which Postgres rejects with a
+  `CardinalityViolation`; this previously aborted the entire `load` run before any
+  dataset loaded. Collapsing duplicates (last value wins) also hardens the
+  identical `cve` / `cpe` upsert paths against the same latent failure. The
+  resumable-fetch checkpoint is unaffected — the per-page `processed` count it
+  relies on stays the pre-de-duplication parsed count.
+
 ## [2.0.0] - 2026-12-15
 
 First release of Swift-CVE, hard-forked from binareio/FastCVE v1.4.0 (commit `218e5f4`).
