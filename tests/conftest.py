@@ -11,7 +11,7 @@ _SRC_DIR = os.path.join(
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
-from tests.runners.cli_runner import CLIRunner
+from tests.runners.cli_runner import CLIRunner, resolve_docker_cmd
 
 
 def pytest_configure(config):
@@ -32,13 +32,19 @@ def cli_runner():
     os.environ["INP_ENV_NAME"] = "dev"
     os.environ["FCDB_HOME"] = os.getcwd()
 
-    # make sure the docker with DB image is up and running
-    runner = CLIRunner()
+    docker_cmd = resolve_docker_cmd()
+    if docker_cmd is None:
+        pytest.skip(
+            "docker is not accessible without a password (non-interactive, or no cached "
+            "sudo credential). Run sudo -v first, set FCDB_DOCKER=sudo docker, or join the "
+            "docker group."
+        )
+
+    runner = CLIRunner(docker_cmd=docker_cmd)
     print("triggering: docker compose up -d")
     result = runner.runcommand("docker compose up -d")
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stdout
     yield runner
 
     print("triggering: docker compose down")
     runner.runcommand("docker compose down")
-
