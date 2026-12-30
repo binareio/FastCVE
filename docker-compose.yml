@@ -46,8 +46,8 @@ services:
         container_name: fastcve
 
         build:
-            context: $PWD
-            dockerfile: $PWD/Dockerfile
+            context: .
+            dockerfile: Dockerfile
 
             args:
                 APP_VERSION: ${FASTCVE_DOCKER_TAG:-notset}
