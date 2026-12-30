@@ -168,7 +168,7 @@ class Metrics(BaseModel):
     """
 
     class Config:
-       extra = Extra.forbid
+       extra = Extra.ignore
 
     cvssMetricV40: Optional[List[CvssV40]] = Field(None, description='CVSS V4.0 score.')
     cvssMetricV31: Optional[List[CvssV31]] = Field(None, description='CVSS V3.1 score.')
