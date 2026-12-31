@@ -7,6 +7,13 @@ services:
 
         container_name: fastcve-db
 
+        # Tuning for bulk data loading (the `load` command). synchronous_commit=off
+        # removes the per-commit WAL fsync (safe here: the loader upserts are
+        # idempotent and re-runnable). Larger WAL/buffers cut checkpoint churn.
+        # Values are conservative to fit a default Docker Desktop VM; raise
+        # shared_buffers/maintenance_work_mem if the VM has more RAM.
+        command: postgres -c synchronous_commit=off -c wal_compression=on -c max_wal_size=2GB -c checkpoint_timeout=15min -c checkpoint_completion_target=0.9 -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=32MB -c maintenance_work_mem=256MB
+
         environment:
             - POSTGRES_USER=${FCDB_USER}
             - POSTGRES_PASSWORD=${FCDB_PASS}
@@ -39,8 +46,8 @@ services:
         container_name: fastcve
 
         build:
-            context: $PWD
-            dockerfile: $PWD/Dockerfile
+            context: .
+            dockerfile: Dockerfile
 
             args:
                 APP_VERSION: ${FASTCVE_DOCKER_TAG:-notset}

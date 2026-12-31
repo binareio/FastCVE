@@ -725,9 +725,164 @@ def save_vdk_data(appctx, args, db_records):
         db_insert_progress.close()
     return count
 # ------------------------------------------------------------------------------
+def _download_feed_json(data_name, url):
+    """Download an NVD JSON data-feed ZIP and return the parsed JSON dict.
+
+    Returns None on HTTP 404 so callers can skip e.g. a year with no file.
+    """
+    import io
+    import zipfile
+
+    rest_session = requests.Session()
+    rest_session.mount(url, HTTPAdapter(max_retries=http_retry_strategy))
+    response = rest_session.get(url, stream=True, timeout=DEFAULT_FETCH_REQUEST_TIMEOUT)
+
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise ValidationError(f'Failed to fetch {data_name} feed: HTTP {response.status_code} {url}')
+
+    total_size = int(response.headers.get('content-length', 0))
+    label = f'{data_name} feed fetch'
+    bar_format = '{n_fmt}/{total} {l_bar}{bar}| ({elapsed}/{remaining})'
+    progress = tqdm(total=total_size, unit='B', bar_format=f'{label:<20} {bar_format}', ascii=True)
+
+    content = io.BytesIO()
+    for chunk in response.iter_content(chunk_size=1 << 16):
+        content.write(chunk)
+        progress.update(len(chunk))
+    progress.close()
+    content.seek(0)
+
+    with zipfile.ZipFile(content) as zip_ref:
+        name = zip_ref.namelist()[0]
+        return json.loads(zip_ref.read(name))
+
+
+# ------------------------------------------------------------------------------
+def _iter_feed_urls(appctx, data_name, args, prev_fetch_status):
+    """Yield the feed URLs for cve/cpe, honouring --full/--year and falling back
+    to the incremental 'modified' feed when the data was already loaded."""
+    from datetime import date
+
+    if data_name == 'cpe':
+        base = appctx.config.get_param('fetch.feed.url.cpe')
+        if not base:
+            raise ValidationError('fetch.feed.url.cpe config param not specified')
+        # the CPE dictionary is published as a single full dump
+        yield f'{base}/nvdcpe-2.0.zip'
+        return
+
+    # cve
+    base = appctx.config.get_param('fetch.feed.url.cve')
+    if not base:
+        raise ValidationError('fetch.feed.url.cve config param not specified')
+
+    if args.year:
+        for year in args.year:
+            yield f'{base}/nvdcve-2.0-{year}.json.zip'
+        return
+
+    first_load = prev_fetch_status is None
+    if args.full or first_load:
+        # full history: every yearly dump
+        for year in range(2002, date.today().year + 1):
+            yield f'{base}/nvdcve-2.0-{year}.json.zip'
+    else:
+        # incremental: the 'modified' feed holds the last ~8 days of changes
+        yield f'{base}/nvdcve-2.0-modified.json.zip'
+
+
+# ------------------------------------------------------------------------------
+def fetch_nvd_feed(appctx, data_name, args):
+    """Fast bulk load for cve/cpe using NVD static JSON data feeds (ZIP dumps)
+    instead of the paginated REST API: no API key and no rate-limit pauses.
+
+    The feed JSON has the same shape as the API responses, so the existing
+    save_cve_data / save_cpe_data parsers are reused unchanged, fed page by page
+    through the thread pool.
+    """
+    if data_name == 'cve':
+        method, key = save_cve_data, 'vulnerabilities'
+    elif data_name == 'cpe':
+        method, key = save_cpe_data, 'products'
+    else:
+        raise ValidationError(f'No NVD feed available for <{data_name}>')
+
+    prev_fetch_status = fetch_status(appctx, data_name, args)
+
+    page_size = int(appctx.config.get_param('fetch.feed.page.size', 2000))
+    max_inflight = int(appctx.config.get_param('fetch.feed.workers', 8))
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=max_inflight)
+    workers = set()
+
+    db_insert_name = f'{data_name} db insert'
+    bar_format = '{n_fmt}/{total} {l_bar}{bar}| ({elapsed}/{remaining})'
+    db_insert_progress = tqdm(total=None, bar_format=f'{db_insert_name:<20} {bar_format}', ascii=True)
+
+    processed_total = 0
+
+    def drain(block):
+        nonlocal processed_total, workers
+        if not workers:
+            return
+        when = concurrent.futures.ALL_COMPLETED if block else concurrent.futures.FIRST_COMPLETED
+        done, workers = concurrent.futures.wait(workers, return_when=when)
+        for worker in done:
+            result = worker.result()
+            processed_total += result['processed']
+            db_insert_progress.update(result['processed'])
+
+    print(f'Starting {data_name} fetch from NVD data feeds')
+    try:
+        for url in _iter_feed_urls(appctx, data_name, args, prev_fetch_status):
+            feed = _download_feed_json(data_name, url)
+            if not feed:
+                continue
+            records = feed.get(key) or []
+            total = len(records)
+            db_insert_progress.total = (db_insert_progress.total or 0) + total
+
+            for i in range(0, total, page_size):
+                # backpressure: cap in-flight DB workers to bound memory
+                while len(workers) >= max_inflight:
+                    drain(block=False)
+                page = {key: records[i:i + page_size], 'startIndex': i, 'totalResults': total}
+                workers.add(executor.submit(method, appctx, page))
+
+            # release the parsed feed before downloading the next file
+            records = None
+            feed = None
+
+        drain(block=True)
+    finally:
+        db_insert_progress.close()
+        executor.shutdown(wait=True)
+
+    # record completion in fetch_status (same bookkeeping as the API path)
+    fetch_status(
+        appctx,
+        data_name,
+        args,
+        data=build_fetch_status_payload(
+            args,
+            data_name,
+            processed_total,
+            complete=True,
+            effective_from_date=None,
+            effective_to_date=datetime.now(),
+            offset=None,
+        ),
+    )
+
+
+# ------------------------------------------------------------------------------
 
 
 def fetch_data(appctx, data_name, args):
+    if data_name in ('cve', 'cpe') and getattr(args, 'source', 'feeds') == 'feeds':
+        fetch_nvd_feed(appctx, data_name, args)
+        return
 
     # ------------------------------------------------------------------
     # validate the data_name type to fetch
@@ -1051,6 +1206,11 @@ def main():
     parser.add_argument('-o', '--offset', dest='offset', action='store', help='Data Fetch offset')
     parser.add_argument('-p', '--profile', dest='profile', action='store_true', help='enable app profiling')
     parser.add_argument('--epss-now', dest='epss_now', action='store_true', help='Fetch latest EPSS data for today')
+    parser.add_argument('--source', dest='source', choices=['feeds', 'api'], default='feeds',
+                        help='Data source for cve/cpe: "feeds" = NVD static JSON dumps (fast, no API key, default); '
+                             '"api" = paginated NVD REST API. cvehist always uses the API.')
+    parser.add_argument('--year', dest='year', nargs='+', type=int,
+                        help='For cve feeds: only (re)load these year dumps, e.g. --year 2024 2025')
 
     argcomplete.autocomplete(parser)
 
